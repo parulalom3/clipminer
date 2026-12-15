@@ -1,0 +1,18 @@
+create table members(id uuid primary key references auth.users on delete cascade,email text not null,role text not null check(role in ('admin','editor')));
+create table projects(id uuid primary key default gen_random_uuid(),title text not null,created_by uuid references members,created_at timestamptz default now(),state text default 'Pending');
+create table clips(id uuid primary key default gen_random_uuid(),project_id uuid references projects on delete cascade,title text,category text,start double precision,"end" double precision,score integer,hook text,thumbnail text,reason text,quote text,status text default 'Pending',assignee uuid references members);
+create table settings(id integer primary key,instructions text default '');insert into settings values(1,'');
+create table usage(id bigint generated always as identity primary key,user_id uuid references members,project_id uuid references projects,provider text,created_at timestamptz default now());
+create function public.is_member() returns boolean language sql stable security definer set search_path=public as $$select exists(select 1 from members where id=auth.uid())$$;
+create function public.is_admin() returns boolean language sql stable security definer set search_path=public as $$select exists(select 1 from members where id=auth.uid() and role='admin')$$;
+alter table members enable row level security;alter table projects enable row level security;alter table clips enable row level security;alter table settings enable row level security;alter table usage enable row level security;
+create policy member_read on members for select to authenticated using(is_member());
+create policy project_read on projects for select to authenticated using(is_member());
+create policy project_insert on projects for insert to authenticated with check(is_member() and created_by=auth.uid());
+create policy project_update on projects for update to authenticated using(is_member()) with check(is_member());
+create policy clip_read on clips for select to authenticated using(is_member());
+create policy clip_insert on clips for insert to authenticated with check(is_member());
+create policy clip_update on clips for update to authenticated using(is_member()) with check(is_member());
+create policy settings_read on settings for select to authenticated using(is_member());
+create policy settings_update on settings for update to authenticated using(is_admin()) with check(is_admin());
+create policy usage_read on usage for select to authenticated using(is_admin());
